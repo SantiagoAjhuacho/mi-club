@@ -53,3 +53,5 @@ class Club:
             "presidente": self.__presidente,
             "fecha_fundacion": self.__fecha_fundacion,
         }
+    def informacion(self):
+        return f"{self.nombre} - {self.ubicacion}"

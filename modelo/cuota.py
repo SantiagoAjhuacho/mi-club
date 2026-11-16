@@ -5,6 +5,7 @@ class Cuota:
     def __init__(self, estado, fecha_de_vencimiento, periodo):
         self.__estado = estado  # "pagada", "pendiente" o "vencida"
         self.fecha_de_vencimiento = fecha_de_vencimiento
+        self.fecha_vencimiento = fecha_de_vencimiento
         self.periodo = periodo
 
     # Getter/setter de estado

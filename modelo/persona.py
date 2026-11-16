@@ -9,7 +9,7 @@
 #● mostrar_datos()
 #● getters y setters
 
-from datetime import datetime
+from datetime import date
 
 
 class Persona:
@@ -19,6 +19,7 @@ class Persona:
         self.__tipo_identificacion = tipo_identificacion
         self.__identificacion = identificacion
         self.__nacionalidad = nacionalidad
+        self.edad = self.calcular_edad()
 
     # Getter/setter de tipo_identificacion
     def get_tipo_identificacion(self):
@@ -44,7 +45,7 @@ class Persona:
     # Clase Persona - Punto 1: Determinar automáticamente si una persona es mayor o menor de edad.
     # Calcula la edad comparando la fecha de nacimiento con la fecha actual (no depende de un número pasado a mano).
     def calcular_edad(self):
-        fecha_actual = datetime.now()
+        fecha_actual = date.today()
         edad = fecha_actual.year - self.fecha_nacimiento.year
         cumple_paso = (fecha_actual.month, fecha_actual.day) >= (self.fecha_nacimiento.month, self.fecha_nacimiento.day)
         if not cumple_paso:

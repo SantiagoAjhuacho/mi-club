@@ -55,6 +55,14 @@ def crear_tablas(conexion):
         )
     """)
 
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS socio_club (
+            socio_id INTEGER REFERENCES socios(id),
+            club_id  INTEGER REFERENCES clubes(id),
+            PRIMARY KEY (socio_id, club_id)
+        )
+    """)
+
     # Paso 3 - Tabla de actividades
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS actividades (
@@ -84,23 +92,25 @@ def crear_tablas(conexion):
 def guardar_socio(conexion, socio):
     """Recibe un objeto Socio y lo guarda en la tabla socios."""
     cursor = conexion.cursor()
-    cursor.execute("""
-        INSERT INTO socios (nombre_completo, fecha_nacimiento, tipo_identificacion, identificacion, nacionalidad, fecha_inscripcion, estado, rol, usuario, contrasenia)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        socio.nombre_completo,
-        socio.fecha_nacimiento.isoformat(),
-        socio.get_tipo_identificacion(),
-        socio.get_identificacion(),
-        socio.get_nacionalidad(),
-        socio.fecha_inscripcion.isoformat(),
-        socio.estado,
-        socio.rol,
-        socio.get_usuario(),
-        socio.get_contrasenia(),
-    ))
-    conexion.commit()
-
+    try:
+        cursor.execute("""
+            INSERT INTO socios (nombre_completo, fecha_nacimiento, tipo_identificacion, identificacion, nacionalidad, fecha_inscripcion, estado, rol, usuario, contrasenia)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            socio.nombre_completo,
+            socio.fecha_nacimiento.isoformat(),
+            socio.get_tipo_identificacion(),
+            socio.get_identificacion(),
+            socio.get_nacionalidad(),
+            socio.fecha_inscripcion.isoformat(),
+            socio.estado,
+            socio.rol,
+            socio.get_usuario(),
+            socio.get_contrasenia(),
+        ))
+        conexion.commit()
+    except sqlite3.IntegrityError:
+        raise ValueError(f"El usuario '{socio.get_usuario()}' ya existe.")
 
 # Paso 1 - Buscar un socio por usuario (sirve para el login)
 def buscar_socio_por_usuario(conexion, usuario):
@@ -363,3 +373,68 @@ def eliminar_socio(conexion, usuario):
     
     conexion.commit()
     return f"Socio '{usuario}' y sus datos asociados fueron eliminados de la BD."
+
+
+#  SERVICIOS 2.2 - FUNCIONES DE APOYO EN BD
+
+def listar_socios(conexion):
+    """Devuelve una lista con todos los objetos Socio registrados."""
+    cursor = conexion.cursor()
+    cursor.execute("SELECT usuario FROM socios")
+    usuarios = [fila[0] for fila in cursor.fetchall()]
+    socios = []
+    for usuario in usuarios:
+        socio = buscar_socio_por_usuario(conexion, usuario)
+        if socio is not None:
+            socios.append(socio)
+    return socios
+
+
+def asociar_socio_club(conexion, usuario, nombre_club):
+    """Asocia al socio con el club indicado (muchos a muchos)."""
+    cursor = conexion.cursor()
+    cursor.execute("SELECT id FROM socios WHERE usuario = ?", (usuario,))
+    fila_socio = cursor.fetchone()
+    if fila_socio is None:
+        return "El socio no existe."
+
+    cursor.execute("SELECT id FROM clubes WHERE nombre = ?", (nombre_club,))
+    fila_club = cursor.fetchone()
+    if fila_club is None:
+        return f"El club '{nombre_club}' no existe."
+
+    cursor.execute(
+        "INSERT OR IGNORE INTO socio_club (socio_id, club_id) VALUES (?, ?)",
+        (fila_socio[0], fila_club[0]),
+    )
+    conexion.commit()
+    return f"Socio '{usuario}' asociado a '{nombre_club}'."
+
+
+def listar_clubes_de_socio(conexion, usuario):
+    """Devuelve una lista de objetos Club a los que pertenece el socio."""
+    cursor = conexion.cursor()
+    cursor.execute("""
+        SELECT c.nombre, c.descripcion, c.ubicacion, c.presidente, c.fecha_fundacion
+        FROM clubes c
+        JOIN socio_club sc ON sc.club_id = c.id
+        JOIN socios s ON s.id = sc.socio_id
+        WHERE s.usuario = ?
+    """, (usuario,))
+
+    clubes = []
+    for nombre, descripcion, ubicacion, presidente, fecha_fundacion in cursor.fetchall():
+        clubes.append(
+            Club(nombre, descripcion, ubicacion, presidente, date.fromisoformat(fecha_fundacion))
+        )
+    return clubes
+
+
+def actualizar_estado_socio(conexion, usuario, nuevo_estado):
+    """Alias para mantener compatibilidad con servicio_socios.py."""
+    return cambiar_estado_socio(conexion, usuario, nuevo_estado)
+
+
+def pagar_cuota(conexion, usuario, periodo):
+    """Marca como Pagada la cuota del período indicado para el socio."""
+    return actualizar_estado_cuota(conexion, usuario, periodo, "Pagada")
