@@ -68,27 +68,33 @@ class ClubApp(tk.Tk):
         )
 
     def _crear_encabezado(self):
-        """Barra superior con el logo (o el nombre) del club."""
+        """Barra superior con el logo y el nombre del club (visible siempre)."""
         encabezado = tk.Frame(self, bg=PRIMARIO, height=85)
         encabezado.pack(fill="x")
         encabezado.pack_propagate(False)
 
         self._logo = None
+        self._logo_chico = None
         if RUTA_LOGO.exists():
-            self._logo = tk.PhotoImage(file=str(RUTA_LOGO))
+            original = tk.PhotoImage(file=str(RUTA_LOGO))
+            factor_grande = max(1, original.width() // 150)
+            factor_chico = max(1, original.width() // 70)
+            self._logo = original.subsample(factor_grande, factor_grande)
+            self._logo_chico = original.subsample(factor_chico, factor_chico)
+
             tk.Label(
                 encabezado,
-                image=self._logo,
+                image=self._logo_chico,
                 bg=PRIMARIO,
-            ).pack(side="left", padx=25, pady=10)
-        else:
-            tk.Label(
-                encabezado,
-                text=NOMBRE_CLUB,
-                font=FUENTE_SUBTITULO,
-                bg=PRIMARIO,
-                fg=TEXTO_CLARO,
-            ).pack(side="left", padx=25, pady=15)
+            ).pack(side="left", padx=(25, 10), pady=10)
+
+        tk.Label(
+            encabezado,
+            text=NOMBRE_CLUB,
+            font=FUENTE_SUBTITULO,
+            bg=PRIMARIO,
+            fg=TEXTO_CLARO,
+        ).pack(side="left", padx=10, pady=15)
 
         tk.Label(
             encabezado,
@@ -119,17 +125,24 @@ class ClubApp(tk.Tk):
         self.contenido.pack(fill="both", expand=True)
 
     def mostrar_menu(self, panel):
-        """Arma el menú lateral con los botones del panel actual."""
+        """Arma el menú lateral con el logo y los botones del panel actual."""
         for elemento in self.menu.winfo_children():
             elemento.destroy()
+
+        if self._logo_chico is not None:
+            tk.Label(
+                self.menu,
+                image=self._logo_chico,
+                bg=PANEL,
+            ).pack(pady=(20, 5))
 
         tk.Label(
             self.menu,
             text="MENÚ PRINCIPAL",
             font=FUENTE_NEGRITA,
             bg=PANEL,
-            fg=PRIMARIO,
-        ).pack(pady=(25, 15))
+            fg=TEXTO_CLARO,
+        ).pack(pady=(10, 15))
 
         for texto, comando in panel.botones_menu():
             self.crear_boton_menu(texto, comando)

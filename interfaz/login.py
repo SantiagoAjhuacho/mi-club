@@ -24,6 +24,18 @@ class PantallaLogin(tk.Frame):
         self._crear_widgets()
 
     def _crear_widgets(self):
+        if getattr(self.app, "_logo", None) is not None:
+            tk.Label(self, image=self.app._logo, bg=PANEL).pack(pady=(25, 5))
+
+        tk.Label(
+            self,
+            text="INICIAR SESIÓN",
+            font=FUENTE_TITULO,
+            bg=PANEL,
+            fg=TEXTO_CLARO,
+        ).pack(pady=(15, 8))
+
+    def _crear_widgets(self):
         tk.Label(
             self,
             text="INICIAR SESIÓN",

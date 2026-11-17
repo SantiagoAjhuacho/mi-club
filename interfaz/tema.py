@@ -9,8 +9,8 @@ ETIQUETA = "Socios | Cuotas | Actividades"
 # Paleta Lakers: Negro, Violeta y Dorado
 PRIMARIO = "#552583"         # Violeta Lakers: encabezado y botones
 PRIMARIO_HOVER = "#7838B5"   # Violeta brillante al seleccionar fila o pasar el mouse
-PANEL = "#FAFAFA"            # Negro carbón para paneles y menú lateral
-FONDO = "#070709"            # Negro puro detrás de los paneles
+PANEL = "#FAFAFA"            # Blanco para paneles y menú lateral
+FONDO = "#FFFFFF"            # Blanco puro detrás de los paneles
 TEXTO = "#FDB927"            # Dorado Lakers para todas las letras del sistema
 TEXTO_CLARO = "#FFD56B"      # Dorado claro brillante para encabezados y botones
 FILA_PAR = "#1D1626"         # Negro con reflejo violeta oscuro para rayado de tablas y bordes
