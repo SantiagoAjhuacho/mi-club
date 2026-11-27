@@ -14,7 +14,7 @@ RUTA_DB = Path(__file__).parent.parent / "club.db"
 
 
 def obtener_socio(usuario):
-    """Devuelve el objeto Socio o None si no existe."""
+    #Devuelve el objeto Socio o None si no existe
     conexion = conectar(str(RUTA_DB))
     try:
         return buscar_socio_por_usuario(conexion, usuario)
@@ -23,7 +23,7 @@ def obtener_socio(usuario):
 
 
 def listar_socios():
-    """Devuelve la lista completa de socios."""
+    #Devuelve la lista completa de socios
     conexion = conectar(str(RUTA_DB))
     try:
         return listar_socios_en_bd(conexion)
@@ -41,7 +41,7 @@ def listar_clubes_de_socio(usuario):
 
 
 def registrar_socio(nombre, edad, tipo_identificacion, identificacion, nacionalidad, usuario, contrasenia):
-    """Valida los datos y guarda un nuevo socio Activo en la base."""
+    #Valida los datos y guarda un nuevo socio Activo en la base.
     nombre_limpio = (nombre or "").strip()
     usuario_limpio = (usuario or "").strip()
     identificacion_limpia = (identificacion or "").strip()
@@ -87,7 +87,7 @@ def registrar_socio(nombre, edad, tipo_identificacion, identificacion, nacionali
 
 
 def suspender_socio(usuario):
-    """Cambia el estado de un socio Activo a Suspendido."""
+    #Cambia el estado de un socio Activo a Suspendido
     conexion = conectar(str(RUTA_DB))
     try:
         socio = buscar_socio_por_usuario(conexion, usuario)
@@ -102,7 +102,7 @@ def suspender_socio(usuario):
 
 
 def reactivar_socio(usuario):
-    """Cambia el estado de un socio Suspendido a Activo."""
+    #Cambia el estado de un socio Suspendido a Activo
     conexion = conectar(str(RUTA_DB))
     try:
         socio = buscar_socio_por_usuario(conexion, usuario)

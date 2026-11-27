@@ -1,5 +1,8 @@
-import sqlite3 # el módulo sqlite3 es parte de la librería estándar de Python y permite trabajar con bases de datos SQLite
-from datetime import date #el datetime lo uso y lo importo aca ya que me sirve para convertir de string a date y viceversa, y lo uso en varias funciones de este archivo
+# Importamos sqlite3 (librería estándar de Python) para conectarnos y ejecutar consultas SQL sobre la base de datos local
+import sqlite3
+# Importamos date para convertir fechas entre objetos Python (date) y cadenas de texto ISO ('YYYY-MM-DD') en SQLite
+from datetime import date
+# Importamos las clases del modelo orientado a objetos para reconstruir instancias reales a partir de las filas SQL
 from modelo.socio import Socio
 from modelo.cuota import Cuota
 from modelo.club import Club
@@ -7,15 +10,17 @@ from modelo.actividad import Actividad
 
 
 def conectar(ruta):
-    #Conecta a la base de datos SQLite en la ruta especificada. Si el archivo no existe, lo crea automáticamente.
+    """Abre una conexión con el archivo SQLite en la ruta indicada; si el archivo no existe, SQLite lo crea."""
     conexion = sqlite3.connect(ruta)
     return conexion
 
 
 def crear_tablas(conexion):
-    """Crea las tablas necesarias si no existen."""
+    """Ejecuta las sentencias DDL (CREATE TABLE IF NOT EXISTS) para crear las 6 tablas del sistema si aún no existen."""
+    # Creamos un cursor, que es el objeto encargado de enviar y ejecutar las instrucciones SQL en la conexión
     cursor = conexion.cursor()
 
+    # 1. Tabla principal 'socios': guarda datos personales, estado ('Activo'/'Suspendido'), rol ('socio'/'admin') y credenciales únicas
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS socios (
             id                  INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -32,6 +37,7 @@ def crear_tablas(conexion):
         )
     """)
 
+    # 2. Tabla 'cuotas': almacena las cuotas mensuales de cada socio; socio_id es clave foránea (relación 1 a muchos con socios)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS cuotas (
             id                INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,7 +49,7 @@ def crear_tablas(conexion):
         )
     """)
 
-    # Paso 2 - Tabla de clubes
+    # 3. Tabla 'clubes': almacena la información institucional del club (nombre, descripción, ubicación, presidente y fundación)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS clubes (
             id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,6 +61,7 @@ def crear_tablas(conexion):
         )
     """)
 
+    # 4. Tabla intermedia 'socio_club': resuelve la relación muchos-a-muchos (N:M) entre socios y clubes usando clave primaria compuesta
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS socio_club (
             socio_id INTEGER REFERENCES socios(id),
@@ -63,7 +70,7 @@ def crear_tablas(conexion):
         )
     """)
 
-    # Paso 3 - Tabla de actividades
+    # 5. Tabla 'actividades': guarda las disciplinas deportivas ofrecidas por el club (vinculada mediante club_id)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS actividades (
             id      INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -75,7 +82,7 @@ def crear_tablas(conexion):
         )
     """)
 
-    # Paso 4 - Tabla socio_actividad (muchos a muchos)
+    # 6. Tabla intermedia 'socio_actividad': resuelve la relación muchos-a-muchos (N:M) entre socios y actividades deportivas
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS socio_actividad (
             socio_id INTEGER,
@@ -86,11 +93,12 @@ def crear_tablas(conexion):
         )
     """)
 
+    # Confirmamos y guardamos permanentemente los cambios estructurales en el archivo de base de datos
     conexion.commit()
 
 
 def guardar_socio(conexion, socio):
-    """Recibe un objeto Socio y lo guarda en la tabla socios."""
+    """Inserta un objeto Socio en la tabla 'socios' usando marcadores '?' (consultas parametrizadas) para evitar inyección SQL."""
     cursor = conexion.cursor()
     try:
         cursor.execute("""
@@ -98,7 +106,7 @@ def guardar_socio(conexion, socio):
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             socio.nombre_completo,
-            socio.fecha_nacimiento.isoformat(),
+            socio.fecha_nacimiento.isoformat(),  # Convertimos el objeto date a texto 'YYYY-MM-DD'
             socio.get_tipo_identificacion(),
             socio.get_identificacion(),
             socio.get_nacionalidad(),
@@ -110,11 +118,12 @@ def guardar_socio(conexion, socio):
         ))
         conexion.commit()
     except sqlite3.IntegrityError:
+        # Capturamos el error si se intenta registrar un 'usuario' repetido (columna definida como UNIQUE)
         raise ValueError(f"El usuario '{socio.get_usuario()}' ya existe.")
 
-# Paso 1 - Buscar un socio por usuario (sirve para el login)
+
 def buscar_socio_por_usuario(conexion, usuario):
-    """Devuelve el objeto Socio con ese usuario, o None si no existe."""
+    """Consulta un socio por su nombre de usuario y reconstruye un objeto Socio completo (o devuelve None si no existe)."""
     cursor = conexion.cursor()
     cursor.execute("""
         SELECT id, nombre_completo, fecha_nacimiento, tipo_identificacion,
@@ -122,14 +131,17 @@ def buscar_socio_por_usuario(conexion, usuario):
                usuario, contrasenia
         FROM socios WHERE usuario = ?
     """, (usuario,))
+    # fetchone() recupera una única tupla con los datos de la fila encontrada, o None si no hubo coincidencias
     fila = cursor.fetchone()
     if fila is None:
         return None
 
+    # Desempaquetamos cada columna de la tupla en su variable correspondiente
     (_id, nombre_completo, fecha_nacimiento, tipo_identificacion,
      identificacion, nacionalidad, fecha_inscripcion, estado, rol,
      usuario, contrasenia) = fila
 
+    # Instanciamos y retornamos el objeto Socio reconvirtiendo las fechas de texto ISO a objetos date
     return Socio(
         nombre_completo,
         date.fromisoformat(fecha_nacimiento),
@@ -145,7 +157,7 @@ def buscar_socio_por_usuario(conexion, usuario):
 
 
 def guardar_cuota(conexion, usuario, cuota):
-    """Guarda una cuota asociada al socio con ese usuario."""
+    """Busca el ID numérico del socio a partir de su usuario y registra una nueva cuota asociada a ese socio_id."""
     cursor = conexion.cursor()
     cursor.execute("SELECT id FROM socios WHERE usuario = ?", (usuario,))
     fila = cursor.fetchone()
@@ -166,30 +178,32 @@ def guardar_cuota(conexion, usuario, cuota):
 
 
 def listar_cuotas_de_socio(conexion, usuario):
-    """Devuelve una lista de objetos Cuota para el socio con ese usuario."""
+    """Obtiene todas las filas de la tabla 'cuotas' de un socio y las devuelve como una lista de objetos Cuota."""
     cursor = conexion.cursor()
 
+    # Primero obtenemos el id interno del socio en la tabla 'socios'
     cursor.execute("SELECT id FROM socios WHERE usuario = ?", (usuario,))
     fila = cursor.fetchone()
     if fila is None:
         return []
     socio_id = fila[0]
 
+    # Luego consultamos todas sus cuotas filtrando por la clave foránea socio_id
     cursor.execute(
         "SELECT periodo, estado, fecha_vencimiento FROM cuotas WHERE socio_id = ?",
         (socio_id,)
     )
 
     cuotas = []
+    # fetchall() devuelve todas las filas resultantes; por cada una creamos una instancia de Cuota
     for periodo, estado, fecha_vencimiento in cursor.fetchall():
         cuota = Cuota(estado, date.fromisoformat(fecha_vencimiento), periodo)
         cuotas.append(cuota)
     return cuotas
 
 
-# Paso 5 - Funciones de club y actividades
 def guardar_club(conexion, club):
-    """Guarda el club en la tabla clubes (solo si no existe uno)."""
+    """Inserta el club en la tabla 'clubes' solo si todavía no existe ningún club guardado (evita duplicados)."""
     cursor = conexion.cursor()
     cursor.execute("SELECT id FROM clubes LIMIT 1")
     if cursor.fetchone() is not None:
@@ -208,7 +222,7 @@ def guardar_club(conexion, club):
 
 
 def guardar_actividad(conexion, actividad):
-    """Guarda una actividad en la tabla actividades, vinculada al club."""
+    """Guarda una actividad deportiva en la tabla 'actividades' vinculándola al ID del club principal."""
     cursor = conexion.cursor()
     cursor.execute("SELECT id FROM clubes LIMIT 1")
     fila = cursor.fetchone()
@@ -221,9 +235,8 @@ def guardar_actividad(conexion, actividad):
     conexion.commit()
 
 
-# Paso 6 - Anotarse y desanotarse
 def anotar_socio_actividad(conexion, usuario, nombre_actividad):
-    """Anota al socio en la actividad indicada."""
+    """Inscribe a un socio en una actividad insertando ambos IDs en la tabla intermedia 'socio_actividad'."""
     cursor = conexion.cursor()
     cursor.execute("SELECT id FROM socios WHERE usuario = ?", (usuario,))
     fila = cursor.fetchone()
@@ -231,13 +244,13 @@ def anotar_socio_actividad(conexion, usuario, nombre_actividad):
         return "El socio no existe."
     socio_id = fila[0]
 
-    cursor.execute("SELECT id FROM actividades WHERE nombre = ?",
-                   (nombre_actividad,))
+    cursor.execute("SELECT id FROM actividades WHERE nombre = ?", (nombre_actividad,))
     fila = cursor.fetchone()
     if fila is None:
         return f"La actividad {nombre_actividad} no existe."
     actividad_id = fila[0]
 
+    # INSERT OR IGNORE ignora la inserción si el par (socio_id, actividad_id) ya existía previamente
     cursor.execute(
         "INSERT OR IGNORE INTO socio_actividad (socio_id, actividad_id) VALUES (?, ?)",
         (socio_id, actividad_id)
@@ -247,7 +260,7 @@ def anotar_socio_actividad(conexion, usuario, nombre_actividad):
 
 
 def desanotar_socio_actividad(conexion, usuario, nombre_actividad):
-    """Saca al socio de la actividad indicada."""
+    """Da de baja a un socio de una actividad borrando su registro en la tabla intermedia 'socio_actividad'."""
     cursor = conexion.cursor()
     cursor.execute("SELECT id FROM socios WHERE usuario = ?", (usuario,))
     fila = cursor.fetchone()
@@ -255,8 +268,7 @@ def desanotar_socio_actividad(conexion, usuario, nombre_actividad):
         return "El socio no existe."
     socio_id = fila[0]
 
-    cursor.execute("SELECT id FROM actividades WHERE nombre = ?",
-                   (nombre_actividad,))
+    cursor.execute("SELECT id FROM actividades WHERE nombre = ?", (nombre_actividad,))
     fila = cursor.fetchone()
     if fila is None:
         return f"La actividad {nombre_actividad} no existe."
@@ -270,9 +282,8 @@ def desanotar_socio_actividad(conexion, usuario, nombre_actividad):
     return f"Te desanotaste de {nombre_actividad}."
 
 
-# Paso 7 - Listar actividades de un socio
 def listar_actividades_de_socio(conexion, usuario):
-    """Devuelve una lista de objetos Actividad del socio con ese usuario."""
+    """Usa un doble JOIN entre actividades, socio_actividad y socios para obtener las actividades en las que está anotado el usuario."""
     cursor = conexion.cursor()
     cursor.execute("""
         SELECT a.nombre, a.dia, a.horario
@@ -288,9 +299,8 @@ def listar_actividades_de_socio(conexion, usuario):
     return actividades
 
 
-# Paso 8 - Obtener el club
 def obtener_club(conexion):
-    """Devuelve el objeto Club o None si no hay club cargado."""
+    """Consulta el primer club registrado en la tabla 'clubes' y lo retorna como un objeto Club (o None)."""
     cursor = conexion.cursor()
     cursor.execute("SELECT nombre, descripcion, ubicacion, presidente, fecha_fundacion FROM clubes LIMIT 1")
     fila = cursor.fetchone()
@@ -299,12 +309,13 @@ def obtener_club(conexion):
     nombre, descripcion, ubicacion, presidente, fecha_fundacion = fila
     return Club(nombre, descripcion, ubicacion, presidente, date.fromisoformat(fecha_fundacion))
 
-    # ==========================================
-#  SQLITE 1.3 - MODIFICACIONES Y BAJAS
+
+# ==========================================
+#  SQLITE 1.3 - MODIFICACIONES Y BAJAS (UPDATE / DELETE)
 # ==========================================
 
 def actualizar_estado_cuota(conexion, usuario, periodo, nuevo_estado):
-    """Actualiza el estado de la cuota de un socio para un período específico."""
+    """Ejecuta un UPDATE sobre la tabla 'cuotas' para cambiar el estado ('Pendiente', 'Pagada', 'Vencida') de un período."""
     cursor = conexion.cursor()
     cursor.execute("SELECT id FROM socios WHERE usuario = ?", (usuario,))
     fila = cursor.fetchone()
@@ -318,6 +329,7 @@ def actualizar_estado_cuota(conexion, usuario, periodo, nuevo_estado):
         WHERE socio_id = ? AND periodo = ?
     """, (nuevo_estado, socio_id, periodo))
     
+    # cursor.rowcount indica cuántas filas fueron afectadas por el UPDATE; si es 0, la cuota no existía
     if cursor.rowcount == 0:
         return f"No se encontró la cuota del período '{periodo}'."
     
@@ -326,7 +338,7 @@ def actualizar_estado_cuota(conexion, usuario, periodo, nuevo_estado):
 
 
 def cambiar_estado_socio(conexion, usuario, nuevo_estado):
-    """Cambia el estado del socio ('Activo' / 'Suspendido')."""
+    """Actualiza el campo 'estado' de un socio ('Activo' o 'Suspendido') en la tabla 'socios'."""
     cursor = conexion.cursor()
     cursor.execute("""
         UPDATE socios
@@ -342,7 +354,7 @@ def cambiar_estado_socio(conexion, usuario, nuevo_estado):
 
 
 def actualizar_contrasenia_socio(conexion, usuario, nueva_contrasenia):
-    """Actualiza la contraseña de acceso de un socio."""
+    """Actualiza la contraseña de acceso de un socio específico mediante una sentencia UPDATE."""
     cursor = conexion.cursor()
     cursor.execute("""
         UPDATE socios
@@ -358,7 +370,7 @@ def actualizar_contrasenia_socio(conexion, usuario, nueva_contrasenia):
 
 
 def eliminar_socio(conexion, usuario):
-    #Elimina un socio y todos sus datos asociados (cuotas, actividades).
+    """Elimina físicamente un socio y sus registros asociados respetando el orden de integridad referencial."""
     cursor = conexion.cursor()
     cursor.execute("SELECT id FROM socios WHERE usuario = ?", (usuario,))
     fila = cursor.fetchone()
@@ -366,7 +378,7 @@ def eliminar_socio(conexion, usuario):
         return "El socio no existe."
     socio_id = fila[0]
 
-    # Mantiene la integridad referencial borrando datos relacionados
+    # Primero borramos los registros hijos que dependen de socio_id y por último el registro padre en 'socios'
     cursor.execute("DELETE FROM socio_actividad WHERE socio_id = ?", (socio_id,))
     cursor.execute("DELETE FROM cuotas WHERE socio_id = ?", (socio_id,))
     cursor.execute("DELETE FROM socios WHERE id = ?", (socio_id,))
@@ -375,10 +387,12 @@ def eliminar_socio(conexion, usuario):
     return f"Socio '{usuario}' y sus datos asociados fueron eliminados de la BD."
 
 
+# ==========================================
 #  SERVICIOS 2.2 - FUNCIONES DE APOYO EN BD
+# ==========================================
 
 def listar_socios(conexion):
-    """Devuelve una lista con todos los objetos Socio registrados."""
+    """Recupera todos los nombres de usuario registrados y construye una lista completa de objetos Socio."""
     cursor = conexion.cursor()
     cursor.execute("SELECT usuario FROM socios")
     usuarios = [fila[0] for fila in cursor.fetchall()]
@@ -391,7 +405,7 @@ def listar_socios(conexion):
 
 
 def asociar_socio_club(conexion, usuario, nombre_club):
-    """Asocia al socio con el club indicado (muchos a muchos)."""
+    """Crea la relación muchos-a-muchos entre un socio y un club dentro de la tabla intermedia 'socio_club'."""
     cursor = conexion.cursor()
     cursor.execute("SELECT id FROM socios WHERE usuario = ?", (usuario,))
     fila_socio = cursor.fetchone()
@@ -412,7 +426,7 @@ def asociar_socio_club(conexion, usuario, nombre_club):
 
 
 def listar_clubes_de_socio(conexion, usuario):
-    """Devuelve una lista de objetos Club a los que pertenece el socio."""
+    """Mediante un doble JOIN entre clubes, socio_club y socios, devuelve los objetos Club a los que pertenece el usuario."""
     cursor = conexion.cursor()
     cursor.execute("""
         SELECT c.nombre, c.descripcion, c.ubicacion, c.presidente, c.fecha_fundacion
@@ -431,10 +445,10 @@ def listar_clubes_de_socio(conexion, usuario):
 
 
 def actualizar_estado_socio(conexion, usuario, nuevo_estado):
-    """Alias para mantener compatibilidad con servicio_socios.py."""
+    """Función alias que llama a cambiar_estado_socio para mantener compatibilidad con servicio_socios.py."""
     return cambiar_estado_socio(conexion, usuario, nuevo_estado)
 
 
 def pagar_cuota(conexion, usuario, periodo):
-    """Marca como Pagada la cuota del período indicado para el socio."""
+    """Función atajo que actualiza el estado de la cuota de un socio a 'Pagada' para el período indicado."""
     return actualizar_estado_cuota(conexion, usuario, periodo, "Pagada")
